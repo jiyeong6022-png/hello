@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎉 화려한 랜덤 발표자 추첨기</title>
+    <!-- Tailwind CSS (레이아웃 및 기본 스타일링) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Canvas Confetti (폭죽 애니메이션 라이브러리) -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Pretendard', sans-serif;
+            overflow-x: hidden;
+            background: linear-gradient(-45deg, #0f0c29, #302b63, #24243e);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+
+        /* 배경 그라데이션 애니메이션 */
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 글래스모피즘 컨테이너 */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        /* 네온 텍스트 효과 */
+        .neon-text {
+            color: #fff;
+            text-shadow:
+                0 0 5px #fff,
+                0 0 10px #fff,
+                0 0 20px #0fa,
+                0 0 40px #0fa,
+                0 0 80px #0fa;
+        }
+
+        .neon-text-pink {
+            color: #fff;
+            text-shadow:
+                0 0 5px #fff,
+                0 0 10px #fff,
+                0 0 20px #f09,
+                0 0 40px #f09,
+                0 0 80px #f09;
+        }
+
+        /* 줌인 & 팝업 애니메이션 (결과 발표용) */
+        @keyframes popIn {
+            0% { transform: scale(0.1); opacity: 0; }
+            60% { transform: scale(1.2); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .winner-animation {
+            animation: popIn 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 롤링(슬롯머신) 효과 */
+        .rolling {
+            filter: blur(1px);
+            animation: shake 0.1s infinite;
+            color: #ffd700;
+        }
+        @keyframes shake {
+            0% { transform: translateY(-3px); }
+            50% { transform: translateY(3px); }
+            100% { transform: translateY(-3px); }
+        }
+
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.05); }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.4); }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center text-white relative">
+
+    <!-- [1] 메인 UI 영역 -->
+    <main class="glass-panel p-8 md:p-12 rounded-3xl w-full max-w-3xl mx-4 z-10 transition-all duration-500" id="main-card">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-black mb-4 neon-text">✨ 랜덤 추첨기 ✨</h1>
+            <p class="text-gray-300">발표자, 당첨자를 화려하게 뽑아보세요!</p>
+        </div>
+
+        <div class="space-y-6">
+            <!-- 참가자 입력 -->
+            <div>
+                <label class="block text-sm font-bold mb-2 text-indigo-300">참가자 명단 (줄바꿈 또는 쉼표로 구분)</label>
+                <textarea id="participants-input" rows="5" 
+                    class="w-full bg-black/30 border border-indigo-500/50 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400 transition-all resize-none"
+                    placeholder="홍길동&#10;이순신&#10;강감찬&#10;유관순"></textarea>
+            </div>
+
+            <!-- 당첨자 수 설정 -->
+            <div>
+                <label class="block text-sm font-bold mb-2 text-pink-300">몇 명을 뽑을까요?</label>
+                <input type="number" id="winner-count" min="1" value="1"
+                    class="w-full bg-black/30 border border-pink-500/50 rounded-xl p-4 text-white font-bold text-xl focus:outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-400 transition-all">
+            </div>
+
+            <!-- 추첨 시작 버튼 -->
+            <button onclick="startDraw()" 
+                class="w-full py-4 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 font-black text-xl shadow-[0_0_20px_rgba(236,72,153,0.5)] transition-all transform hover:scale-[1.02] active:scale-95">
+                🚀 추첨 시작하기
+            </button>
+        </div>
+    </main>
+
+    <!-- [2] 추첨 중 & 결과 화면 (초기엔 숨김 처리) -->
+    <div id="draw-screen" class="fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex flex-col items-center justify-center hidden opacity-0 transition-opacity duration-500">
+        <h2 id="draw-status" class="text-2xl text-gray-400 mb-8 font-bold tracking-widest uppercase">추첨을 진행 중입니다...</h2>
+        
+        <!-- 슬롯머신 / 당첨자 표시 영역 -->
+        <div id="result-display" class="text-center flex flex-wrap justify-center gap-6 max-w-5xl px-4">
+            <span id="rolling-text" class="text-6xl md:text-8xl font-black rolling">???</span>
+        </div>
+
+        <button id="reset-btn" onclick="resetDraw()" 
+            class="mt-16 px-8 py-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold transition-all hidden">
+            돌아가기
+        </button>
+    </div>
+
+    <!-- [3] 커스텀 모달 (예외 처리 알림창) -->
+    <div id="custom-modal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 hidden backdrop-blur-sm">
+        <div class="glass-panel p-8 rounded-2xl max-w-sm w-full text-center transform scale-95 transition-transform duration-300" id="modal-content">
+            <div class="text-5xl mb-4">⚠️</div>
+            <h3 class="text-xl font-bold mb-2 text-white" id="modal-title">알림</h3>
+            <p class="text-gray-300 mb-6" id="modal-message">메시지 내용</p>
+            <button onclick="closeModal()" class="px-6 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-bold w-full transition-colors">
+                확인
+            </button>
+        </div>
+    </div>
+
+    <!-- 
+        [4] 효과음 설정 (Audio 객체)
+        * 무료 효과음 CDN(Mixkit)을 사용했습니다.
+        * 오디오를 변경하려면 아래 src 링크를 다른 mp3/wav 파일 링크로 교체하세요.
+    -->
+    <audio id="sound-drumroll" preload="auto">
+        <source src="https://assets.mixkit.co/active_storage/sfx/2257/2257-preview.mp3" type="audio/mpeg">
+    </audio>
+    <audio id="sound-fanfare" preload="auto">
+        <source src="https://assets.mixkit.co/active_storage/sfx/2000/2000-preview.mp3" type="audio/mpeg">
+    </audio>
+
+
+    <script>
+        // DOM 요소 캐싱
+        const mainCard = document.getElementById('main-card');
+        const drawScreen = document.getElementById('draw-screen');
+        const rollingText = document.getElementById('rolling-text');
+        const resultDisplay = document.getElementById('result-display');
+        const drawStatus = document.getElementById('draw-status');
+        const resetBtn = document.getElementById('reset-btn');
+        
+        // 오디오 객체 캐싱
+        const soundDrumroll = document.getElementById('sound-drumroll');
+        const soundFanfare = document.getElementById('sound-fanfare');
+
+        // 상태 변수
+        let rollInterval;
+        let isDrawing = false;
+
+        /**
+         * 커스텀 모달 표시 (alert 대체)
+         */
+        function showModal(title, message) {
+            const modal = document.getElementById('custom-modal');
+            const modalContent = document.getElementById('modal-content');
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-message').innerText = message;
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => modalContent.classList.replace('scale-95', 'scale-100'), 10);
+        }
+
+        /**
+         * 커스텀 모달 닫기
+         */
+        function closeModal() {
+            const modal = document.getElementById('custom-modal');
+            const modalContent = document.getElementById('modal-content');
+            modalContent.classList.replace('scale-100', 'scale-95');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        /**
+         * 명단 파싱 및 정리
+         */
+        function getParticipants() {
+            const rawInput = document.getElementById('participants-input').value;
+            // 줄바꿈 또는 쉼표로 분리 후 앞뒤 공백 제거, 빈 문자열 필터링
+            return rawInput.split(/[\n,]+/).map(name => name.trim()).filter(name => name.length > 0);
+        }
+
+        /**
+         * 배열을 랜덤하게 섞는 함수 (Fisher-Yates Shuffle)
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * 폭죽 효과 실행 (canvas-confetti)
+         * [애니메이션 수정] 폭죽의 양, 색상, 퍼지는 각도는 여기서 수정하세요.
+         */
+        function shootConfetti() {
+            const duration = 3000;
+            const end = Date.now() + duration;
+
+            (function frame() {
+                confetti({
+                    particleCount: 5,
+                    angle: 60,
+                    spread: 55,
+                    origin: { x: 0 },
+                    colors: ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff']
+                });
+                confetti({
+                    particleCount: 5,
+                    angle: 120,
+                    spread: 55,
+                    origin: { x: 1 },
+                    colors: ['#ff0000', '#00ff00', '#0000ff', '#ffff00', '#ff00ff']
+                });
+
+                if (Date.now() < end) {
+                    requestAnimationFrame(frame);
+                }
+            }());
+        }
+
+        /**
+         * 추첨 시작 메인 로직
+         */
+        function startDraw() {
+            if (isDrawing) return;
+
+            const participants = getParticipants();
+            const countInput = document.getElementById('winner-count').value;
+            const winnerCount = parseInt(countInput, 10);
+
+            // [예외 처리]
+            if (participants.length === 0) {
+                showModal('명단 오류', '참가자 명단을 입력해주세요.');
+                return;
+            }
+            if (isNaN(winnerCount) || winnerCount < 1) {
+                showModal('인원 오류', '당첨자 수는 1명 이상이어야 합니다.');
+                return;
+            }
+            if (winnerCount > participants.length) {
+                showModal('인원 오류', `참가자(${participants.length}명)보다 뽑을 인원(${winnerCount}명)이 많습니다.`);
+                return;
+            }
+
+            // UI 전환 (메인 카드 숨기고 추첨 화면 표시)
+            isDrawing = true;
+            mainCard.classList.add('opacity-0', 'scale-95');
+            setTimeout(() => {
+                mainCard.classList.add('hidden');
+                drawScreen.classList.remove('hidden');
+                // 약간의 지연 후 투명도 조절로 부드럽게 나타나기
+                setTimeout(() => drawScreen.classList.remove('opacity-0'), 50);
+            }, 500);
+
+            // 초기화
+            resultDisplay.innerHTML = '<span id="rolling-text" class="text-6xl md:text-8xl font-black rolling">???</span>';
+            const currentRollingText = document.getElementById('rolling-text');
+            drawStatus.innerText = "두구두구두구...";
+            drawStatus.classList.add('animate-pulse');
+            resetBtn.classList.add('hidden');
+
+            // [사운드 제어] 드럼 롤 재생
+            soundDrumroll.currentTime = 0;
+            soundDrumroll.play().catch(e => console.warn('오디오 자동재생 차단됨:', e));
+
+            // [애니메이션 제어] 슬롯머신 이름 롤링 효과
+            let rollTicks = 0;
+            rollInterval = setInterval(() => {
+                // 남은 사람 중 아무나 랜덤으로 빠르게 보여줌
+                const randomName = participants[Math.floor(Math.random() * participants.length)];
+                currentRollingText.innerText = randomName;
+                rollTicks++;
+            }, 50); // 0.05초마다 이름 변경 (속도 조절)
+
+            // 추첨 대기 시간 (현재 4초(4000ms) - 여기서 조절 가능)
+            setTimeout(() => {
+                clearInterval(rollInterval);
+                finishDraw(participants, winnerCount);
+            }, 4000); 
+        }
+
+        /**
+         * 결과 발표 로직
+         */
+        function finishDraw(participants, winnerCount) {
+            // [사운드 제어] 드럼 롤 정지, 팡파르 재생
+            soundDrumroll.pause();
+            soundFanfare.currentTime = 0;
+            soundFanfare.play().catch(e => console.warn('오디오 자동재생 차단됨:', e));
+
+            // 실제 당첨자 선정
+            const shuffled = shuffleArray(participants);
+            const winners = shuffled.slice(0, winnerCount);
+
+            // 상태 텍스트 변경
+            drawStatus.innerText = "🎉 축하합니다! 🎉";
+            drawStatus.classList.remove('animate-pulse');
+            drawStatus.classList.add('neon-text-pink');
+
+            // 화면 초기화 및 당첨자 렌더링
+            resultDisplay.innerHTML = '';
+            
+            winners.forEach((winner, index) => {
+                // 당첨자 카드 생성
+                const winnerElement = document.createElement('div');
+                winnerElement.className = 'glass-panel p-6 md:p-8 rounded-3xl winner-animation border border-pink-500/50 shadow-[0_0_30px_rgba(236,72,153,0.3)]';
+                // 순차적 애니메이션 딜레이 (여러 명일 때 차례대로 팝업되도록)
+                winnerElement.style.animationDelay = `${index * 0.15}s`;
+                winnerElement.style.opacity = '0'; // 애니메이션 시작 전 투명하게
+
+                winnerElement.innerHTML = `
+                    <div class="text-pink-400 text-sm md:text-base font-bold mb-2">당첨자 ${index + 1}</div>
+                    <div class="text-4xl md:text-6xl font-black neon-text">${winner}</div>
+                `;
+                resultDisplay.appendChild(winnerElement);
+            });
+
+            // 폭죽 이펙트
+            shootConfetti();
+
+            // 리셋 버튼 표시
+            setTimeout(() => {
+                resetBtn.classList.remove('hidden');
+                resetBtn.classList.add('animate-bounce');
+                isDrawing = false;
+            }, winnerCount * 150 + 1000);
+        }
+
+        /**
+         * 초기 상태로 돌아가기
+         */
+        function resetDraw() {
+            // 화면 전환
+            drawScreen.classList.add('opacity-0');
+            
+            setTimeout(() => {
+                drawScreen.classList.add('hidden');
+                mainCard.classList.remove('hidden');
+                
+                // 메인 카드 부드럽게 나타나기
+                setTimeout(() => {
+                    mainCard.classList.remove('opacity-0', 'scale-95');
+                }, 50);
+
+                // 상태 초기화
+                drawStatus.classList.remove('neon-text-pink');
+                resetBtn.classList.remove('animate-bounce');
+                soundFanfare.pause();
+            }, 500);
+        }
+    </script>
+</body>
+</html>
